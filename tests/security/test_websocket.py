@@ -1,8 +1,41 @@
+import logging
+
 import pytest
 
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.security.websocket import OriginValidator
 from channels.testing import WebsocketCommunicator
+
+
+@pytest.mark.parametrize(
+    "headers, accepted, host",
+    [
+        ([(b"origin", b"http://allowed-domain.com")], True, None),
+        ([(b"origin", b"http://bad-domain.com")], False, "bad-domain.com"),
+        ([], False, None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_origin_validator_logs_rejections(caplog, headers, accepted, host):
+    application = OriginValidator(AsyncWebsocketConsumer(), ["allowed-domain.com"])
+    communicator = WebsocketCommunicator(application, "/", headers=headers)
+    with caplog.at_level(logging.WARNING, logger="channels.security.websocket"):
+        connected, _ = await communicator.connect()
+        assert connected is accepted
+        await communicator.disconnect()
+
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "channels.security.websocket"
+    ]
+    if accepted:
+        assert records == []
+    else:
+        assert len(records) == 1
+        assert records[0].getMessage() == (
+            f"WebSocket connection rejected by OriginValidator (origin host: {host!r})."
+        )
 
 
 @pytest.mark.django_db(transaction=True)
