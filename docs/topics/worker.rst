@@ -77,6 +77,36 @@ the text to print:
         def test_print(self, message):
             print("Test: " + message["text"])
 
+Handling errors in worker tasks
+-------------------------------
+
+If a handler raises an exception, its consumer stops. Messages already
+queued for that consumer may be lost when the worker discards the consumer's
+input queue. The failed message is not retried automatically either.
+
+If subsequent tasks should continue after an expected error, catch and log
+that error in the handler. For example:
+
+.. code-block:: python
+
+    import logging
+
+    logger = logging.getLogger(__name__)
+
+    class PrintConsumer(SyncConsumer):
+        def test_print(self, message):
+            try:
+                print("Test: " + message["text"])
+            except KeyError:
+                logger.exception("Invalid print task")
+
+This lets the consumer continue receiving messages after that error. Use a
+task queue with retries and delivery guarantees if tasks must be recovered
+after failures.
+
+Running the worker
+------------------
+
 Once you've hooked up the consumers, all you need to do is run a process that
 will handle them. In lieu of a protocol server - as there are no connections
 involved here - Channels instead provides you this with the ``runworker``
