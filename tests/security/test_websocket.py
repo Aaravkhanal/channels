@@ -91,3 +91,31 @@ async def test_origin_validator():
     connected, _ = await communicator.connect()
     assert not connected
     await communicator.disconnect()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers, connected",
+    [
+        ([(b"origin", b"http://allowed-domain.com")], True),
+        ([(b"origin", b"http://bad-domain.com")], False),
+        ([], False),
+    ],
+)
+async def test_origin_validator_logs_denials(caplog, headers, connected):
+    application = OriginValidator(AsyncWebsocketConsumer(), ["allowed-domain.com"])
+    communicator = WebsocketCommunicator(application, "/", headers=headers)
+
+    with caplog.at_level("WARNING", logger="channels.security.websocket"):
+        accepted, _ = await communicator.connect()
+        await communicator.disconnect()
+
+    assert accepted == connected
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "channels.security.websocket"
+    ]
+    expected = [] if connected else ["WebSocket connection denied due to invalid origin"]
+    assert messages == expected
